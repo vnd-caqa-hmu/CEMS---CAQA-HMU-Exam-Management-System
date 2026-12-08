@@ -1,0 +1,53 @@
+{
+  "sheetUrl": "",
+  "sheetName": "HKI 26-27",
+  "rooms": [],
+  "sources": {
+    "YHDP": [
+      "YHDP",
+      "YTCC",
+      "QLBV",
+      "QLYT",
+      "DTH",
+      "Dinh dưỡng",
+      "Y học dự phòng",
+      "Y tế công cộng",
+      "Quản lý bệnh viện",
+      "Quản lý y tế"
+    ],
+    "RHM": [
+      "RHM"
+    ]
+  },
+  "rates": [
+    200000,
+    400000,
+    500000
+  ],
+  "payDays": [
+    6,
+    0
+  ],
+  "afterHours": "17:00",
+  "abbreviations": {
+    "TA": "tiếng anh",
+    "NC": "nâng cao",
+    "NC2": "nâng cao 2",
+    "NC1": "nâng cao 1",
+    "ĐD": "điều dưỡng",
+    "DD": "điều dưỡng",
+    "TT": "tiên tiến",
+    "CTTT": "chương trình tiên tiến",
+    "XNYH": "xét nghiệm y học",
+    "YHCT": "y học cổ truyền",
+    "PHCN": "phục hồi chức năng",
+    "KTHA": "kỹ thuật hình ảnh",
+    "BSYK": "bác sĩ y khoa",
+    "YK": "y khoa",
+    "RHM": "răng hàm mặt",
+    "YHDP": "y học dự phòng",
+    "YTCC": "y tế công cộng",
+    "KXNK": "khúc xạ nhãn khoa"
+  },
+  "aliases": {}
+}

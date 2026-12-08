@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hệ thống Công cụ Khảo thí HMU</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">HMU</span>
+      <div>
+        <h1>Hệ thống Công cụ Khảo thí HMU</h1>
+        <p>Trung tâm Khảo thí &amp; Đảm bảo chất lượng giáo dục</p>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" class="tab active" data-tab="check">① Kiểm tra DS thi</button>
+      <button role="tab" class="tab" data-tab="pay">② Thù lao CBCT</button>
+      <button role="tab" class="tab" data-tab="settings">③ Cài đặt</button>
+      <button role="tab" class="tab" data-tab="guide">④ Hướng dẫn</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ① KIỂM TRA DANH SÁCH THI -->
+    <section id="tab-check" class="panel active">
+      <div class="grid2">
+        <div class="card">
+          <h2>Bước 1 · Lịch thi (Google Sheet)</h2>
+          <div class="row">
+            <label>Ngày thi <input type="date" id="check-date"></label>
+            <button id="btn-load-schedule" class="btn">Tải lịch từ Google Sheet</button>
+          </div>
+          <p class="muted small" id="schedule-source"></p>
+          <p id="schedule-status" class="status"></p>
+        </div>
+        <div class="card">
+          <h2>Bước 2 · Danh sách thi PDF</h2>
+          <label id="dropzone" class="dropzone">
+            <input type="file" id="pdf-input" accept="application/pdf,.pdf" multiple hidden>
+            <span><b>Kéo thả các file PDF vào đây</b><br>hoặc bấm để chọn (chọn được nhiều file)</span>
+          </label>
+          <div id="pdf-progress" class="progress" hidden><div></div><span></span></div>
+          <div id="file-list" class="file-list"></div>
+        </div>
+      </div>
+
+      <div id="check-results" hidden>
+        <div id="summary-cards" class="cards"></div>
+        <details class="card" id="box-warnings" open>
+          <summary><h2>Cảnh báo</h2></summary>
+          <div id="warnings"></div>
+        </details>
+        <details class="card" open>
+          <summary><h2>Ghép Lịch thi ↔ PDF</h2></summary>
+          <p class="muted small">✓ tự ghép chắc chắn · 🟡 cần chị xem lại và chọn PDF · ✗ thiếu PDF / PDF không có trong lịch. Lựa chọn tay được ghi nhớ cho lần sau.</p>
+          <div class="table-wrap" id="match-table"></div>
+        </details>
+        <details class="card" open>
+          <summary><h2>Thống kê phòng theo ca (công suất)</h2></summary>
+          <div class="table-wrap" id="capacity-table"></div>
+        </details>
+        <details class="card">
+          <summary><h2>Thống kê chi tiết theo Môn – Phòng – Tổ</h2></summary>
+          <div class="table-wrap" id="detail-table"></div>
+        </details>
+        <div class="actions">
+          <button id="btn-export-report" class="btn primary">💾 Xuất báo cáo Excel theo mẫu</button>
+          <button id="btn-export-detail" class="btn">Xuất bảng thống kê chi tiết</button>
+          <span id="export-status" class="status"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ② THÙ LAO -->
+    <section id="tab-pay" class="panel">
+      <div class="card">
+        <h2>Tính thù lao coi thi</h2>
+        <p class="muted small">Tải file báo cáo tổ chức thi của ngày đã điền cột <b>Họ tên CBCT</b>. Chỉ tính thứ 7, Chủ nhật và các ca bắt đầu từ 17h (đổi ở Cài đặt).</p>
+        <div class="row">
+          <label>File báo cáo <input type="file" id="pay-file" accept=".xlsx"></label>
+          <label>Sheet <select id="pay-sheet" disabled></select></label>
+          <label>Ngày thi <input type="date" id="pay-date"></label>
+          <span id="pay-day" class="pill"></span>
+        </div>
+        <p id="pay-status" class="status"></p>
+      </div>
+      <div id="pay-results" hidden>
+        <div id="pay-cards" class="cards"></div>
+        <div class="card">
+          <nav class="subtabs" id="pay-subtabs"></nav>
+          <div class="table-wrap" id="pay-table"></div>
+        </div>
+        <div class="actions">
+          <button id="btn-export-pay" class="btn primary">📥 Xuất Excel thanh toán</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ③ CÀI ĐẶT -->
+    <section id="tab-settings" class="panel">
+      <p class="muted small">Cài đặt được lưu trong trình duyệt của máy này. Dùng <b>Xuất cấu hình</b> để gửi cho đồng nghiệp, họ bấm <b>Nhập cấu hình</b> là dùng được ngay.</p>
+      <div class="grid2">
+        <div class="card">
+          <h2>Google Sheet lịch thi</h2>
+          <label class="block">Link Google Sheet <input type="url" id="cfg-sheet-url" placeholder="https://docs.google.com/spreadsheets/d/..."></label>
+          <label class="block">Tên sheet (theo học kỳ) <input type="text" id="cfg-sheet-name" placeholder="HKI 26-27"></label>
+          <button id="btn-test-sheet" class="btn">Thử kết nối</button>
+          <span id="test-sheet-status" class="status"></span>
+          <p class="muted small">Sheet phải được chia sẻ: <i>Bất kỳ ai có đường liên kết → Người xem</i>. Cần các cột: NGÀY THI, GIỜ THI, TÊN MÔN, KHỐI, ĐỐI TƯỢNG, LẦN.</p>
+        </div>
+        <div class="card">
+          <h2>Công suất phòng thi</h2>
+          <p class="muted small">Nhập theo phòng gốc (402), cửa A/B (402A, 402B) được cộng chung.</p>
+          <div class="table-wrap short"><table id="rooms-table"><thead><tr><th>Phòng</th><th>Công suất</th><th>Ghi chú</th><th></th></tr></thead><tbody></tbody></table></div>
+          <div class="row">
+            <button id="btn-add-room" class="btn">+ Thêm phòng</button>
+            <button id="btn-paste-rooms" class="btn">Dán nhanh danh sách</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Thù lao coi thi</h2>
+          <div class="row">
+            <label>1 ca <input type="number" id="cfg-rate-1" step="1000" min="0"></label>
+            <label>2 ca <input type="number" id="cfg-rate-2" step="1000" min="0"></label>
+            <label>Từ 3 ca <input type="number" id="cfg-rate-3" step="1000" min="0"></label>
+          </div>
+          <div class="row">
+            <span>Tính cả ngày:</span>
+            <label><input type="checkbox" class="cfg-payday" value="6"> Thứ 7</label>
+            <label><input type="checkbox" class="cfg-payday" value="0"> Chủ nhật</label>
+            <label>Ngày thường: ca bắt đầu từ <input type="time" id="cfg-after-hours"></label>
+          </div>
+          <label class="block">Từ khóa đối tượng thanh toán qua <b>Viện YHDP</b> (cách nhau bằng dấu phẩy)
+            <input type="text" id="cfg-src-yhdp"></label>
+          <label class="block">Từ khóa đối tượng thanh toán qua <b>Viện RHM</b>
+            <input type="text" id="cfg-src-rhm"></label>
+          <p class="muted small">Các đối tượng còn lại thanh toán qua Trường. Từ khóa so với cột Đối tượng và Khối, không phân biệt hoa thường, dấu.</p>
+        </div>
+        <div class="card">
+          <h2>Ghép tên môn &amp; file mẫu</h2>
+          <label class="block">Từ viết tắt (mỗi dòng: <code>TA = tiếng anh</code>)
+            <textarea id="cfg-abbr" rows="6"></textarea></label>
+          <p class="small">Đang ghi nhớ <b id="alias-count">0</b> cặp ghép tay. <button id="btn-clear-alias" class="btn small">Xóa ghi nhớ</button></p>
+          <p class="small">File Excel mẫu báo cáo: <b id="template-name">Mẫu có sẵn</b></p>
+          <div class="row">
+            <label class="btn">Tải mẫu khác…<input type="file" id="template-input" accept=".xlsx" hidden></label>
+            <button id="btn-reset-template" class="btn">Dùng mẫu có sẵn</button>
+          </div>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="btn-save-cfg" class="btn primary">Lưu cài đặt</button>
+        <button id="btn-export-cfg" class="btn">Xuất cấu hình (.json)</button>
+        <label class="btn">Nhập cấu hình…<input type="file" id="cfg-import" accept=".json,application/json" hidden></label>
+        <button id="btn-reset-cfg" class="btn danger">Khôi phục mặc định</button>
+        <span id="cfg-status" class="status"></span>
+      </div>
+    </section>
+
+    <!-- ④ HƯỚNG DẪN -->
+    <section id="tab-guide" class="panel">
+      <div class="card prose">
+        <h2>Hướng dẫn sử dụng</h2>
+        <h3>Kiểm tra danh sách thi (mỗi lần một ngày)</h3>
+        <ol>
+          <li>Chọn <b>Ngày thi</b>, bấm <b>Tải lịch từ Google Sheet</b>. (Không có mạng hoặc Sheet lỗi vẫn làm tiếp được, báo cáo chỉ thiếu cột Khối.)</li>
+          <li>Kéo thả tất cả PDF danh sách thi của ngày đó vào ô <b>Bước 2</b>.</li>
+          <li>Xem <b>Cảnh báo</b>: phòng vượt công suất, sinh viên trùng mã trong cùng ca, môn thiếu PDF, PDF sai ngày.</li>
+          <li>Ở bảng <b>Ghép Lịch thi ↔ PDF</b>, các dòng 🟡 cần chọn lại PDF đúng. Web ghi nhớ lựa chọn cho lần sau.</li>
+          <li>Bấm <b>Xuất báo cáo Excel theo mẫu</b>, mở file, điền số CBCT, họ tên CBCT, số vắng… như thường lệ.</li>
+        </ol>
+        <h3>Tính thù lao</h3>
+        <ol>
+          <li>Tải file báo cáo ngày đã điền <b>Họ tên CBCT</b> (mỗi người một dòng trong ô).</li>
+          <li>Kiểm tra ngày thi (lấy theo tên sheet dạng <code>dd.mm.yy</code>).</li>
+          <li>Xem 3 bảng Viện YHDP, Viện RHM, Trường rồi bấm <b>Xuất Excel thanh toán</b>.</li>
+        </ol>
+        <p>Cách tính: mỗi cán bộ, mỗi buổi (Sáng &lt; 12h, Chiều 12h–17h, Tối từ 17h), mỗi nguồn: 1 ca 200.000đ, 2 ca 400.000đ, từ 3 ca 500.000đ. Ví dụ sáng thứ 7 coi 2 ca Trường + 1 ca YHDP = 400.000 + 200.000 = 600.000đ.</p>
+        <h3>Đổi Google Sheet mỗi học kỳ</h3>
+        <p>Vào <b>Cài đặt</b>, dán link mới và tên sheet mới, bấm <b>Thử kết nối</b> rồi <b>Lưu cài đặt</b>. Sheet cần chia sẻ chế độ <i>Bất kỳ ai có đường liên kết → Người xem</i>.</p>
+        <h3>Bảo mật</h3>
+        <p>Mọi file PDF, Excel được xử lý ngay trên máy của bạn, không gửi lên máy chủ nào. Trang chỉ đọc Google Sheet lịch thi.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">Phát triển bởi VND - Trung tâm Khảo thí &amp; Đảm bảo chất lượng giáo dục, Trường ĐH Y HN</footer>
+
+  <dialog id="paste-dialog">
+    <form method="dialog">
+      <h3>Dán nhanh công suất phòng</h3>
+      <p class="small muted">Mỗi dòng một phòng: <code>402 80</code> hoặc <code>402, 80</code> (có thể dán từ Excel).</p>
+      <textarea id="paste-rooms" rows="10"></textarea>
+      <div class="actions"><button value="cancel" class="btn">Hủy</button><button value="ok" class="btn primary">Thêm</button></div>
+    </form>
+  </dialog>
+
+  <script src="lib/exceljs.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
