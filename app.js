@@ -1,6 +1,6 @@
 // Giao diện web tĩnh Công cụ Khảo thí HMU. Logic xử lý nằm trong js/*.js.
 import * as pdfjsLib from './lib/pdf.min.mjs';
-import { formatDate, parseViDate, sameDate, weekday } from './js/util.js';
+import { formatDate, sameDate, weekday } from './js/util.js';
 import { extractPdf, groupExams } from './js/pdf-parser.js';
 import { checkDuplicates, checkCapacity, detailSummary } from './js/checks.js';
 import { matchSchedule, buildReportLines, aliasKey, scheduleKey } from './js/matcher.js';
@@ -78,7 +78,7 @@ $$('.tab').forEach((b) => b.addEventListener('click', () => {
 // =====================================================================
 // ① KIỂM TRA DANH SÁCH THI
 // =====================================================================
-const state = { schedule: null, scheduleIssues: [], files: [] };
+const state = { tc: null, schedule: null, scheduleIssues: [], files: [] };
 
 function checkDate() { return inputToDate($('#check-date').value); }
 
@@ -88,35 +88,64 @@ function firstSheet(wb) {
   return list.find((w) => !w.state || w.state === 'visible') || list[0];
 }
 
-// Bước 1: đọc file Tổ chức thi (sheet đầu tiên, theo mẫu báo cáo, từ dòng 19).
-$('#schedule-file').addEventListener('change', async (e) => {
-  const f = e.target.files[0];
+/**
+ * Đọc File tổ chức thi MỘT lần (sheet đầu tiên, theo mẫu báo cáo, từ dòng 19) rồi dùng chung:
+ * tab ① lấy GIỜ THI, TÊN MÔN, KHỐI, ĐỐI TƯỢNG, LẦN; tab ② lấy thêm Họ tên CBCT.
+ * Gọi được từ ô chọn file ở cả tab ① và tab ②.
+ */
+async function loadTcFile(f) {
   const st = $('#schedule-status');
-  if (!f) return;
   try {
     setStatus(st, 'Đang đọc file…');
+    setStatus($('#pay-status'), 'Đang đọc file…');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await f.arrayBuffer());
     const ws = firstSheet(wb);
     if (!ws) throw new Error('file không có sheet nào.');
     const rep = readReportSheet(ws);
+    state.tc = { fileName: f.name, sheetName: ws.name, report: rep };
     state.schedule = rep.rows.map((r) => ({ time: r.time, subject: r.subject, khoi: r.khoi, doiTuong: r.doiTuong, lan: r.lan }));
     state.scheduleIssues = rep.warnings.filter((w) => !/ngày thi|Tên sheet là ngày/i.test(w));
+    pay.report = rep;
     if (rep.date) $('#check-date').value = dateToInput(rep.date);
+    $('#pay-date').value = $('#check-date').value;
     if (!state.schedule.length) {
       setStatus(st, `Sheet đầu tiên "${ws.name}" không có môn thi nào từ dòng 19 (cần có GIỜ THI và TÊN MÔN). Hãy kiểm tra sheet cần check đã để ở vị trí đầu tiên chưa.`, 'err');
     } else {
-      setStatus(st, `✓ Đã đọc ${state.schedule.length} môn thi từ sheet "${ws.name}"${rep.date ? ` – ${dayLabel(rep.date)}` : ''}.`, 'ok');
+      setStatus(st, `✓ Đã đọc ${state.schedule.length} môn thi từ sheet "${ws.name}"${rep.date ? ` – ${dayLabel(rep.date)}` : ''}. Tab ② Thù lao dùng luôn file này.`, 'ok');
     }
   } catch (err) {
+    state.tc = null;
     state.schedule = null;
     state.scheduleIssues = [];
+    pay.report = null;
     setStatus(st, `Không đọc được file: ${err.message}`, 'err');
   }
+  renderTcSource();
   recompute();
-});
+  computePay();
+}
 
-$('#check-date').addEventListener('change', () => recompute());
+/** Tên file đang dùng, hiện ở cả 2 tab. */
+function renderTcSource() {
+  const label = state.tc ? `${state.tc.fileName} – sheet "${state.tc.sheetName}"` : '';
+  $('#pay-source').innerHTML = state.tc
+    ? `Đang dùng: <b>${esc(label)}</b> (đã tải ở tab ①).`
+    : 'Chưa có file. Tải <b>File tổ chức thi</b> ở tab ① Kiểm tra DS thi, hoặc chọn file tại đây.';
+  if (!state.tc) { $('#pay-results').hidden = true; setStatus($('#pay-status'), ''); }
+}
+
+['#schedule-file', '#pay-file'].forEach((sel) => $(sel).addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) loadTcFile(f);
+}));
+
+$('#check-date').addEventListener('change', () => {
+  $('#pay-date').value = $('#check-date').value; // một ngày thi dùng chung cho 2 tab
+  recompute();
+  computePay();
+});
 
 // Kéo thả PDF
 const dz = $('#dropzone');
@@ -145,7 +174,7 @@ async function addPdfs(list) {
   // Chưa có ngày thi (file tổ chức thi không ghi ngày) thì lấy ngày theo PDF
   if (!checkDate()) {
     const d = state.files.find((f) => f.date)?.date;
-    if (d) $('#check-date').value = dateToInput(d);
+    if (d) { $('#check-date').value = dateToInput(d); $('#pay-date').value = dateToInput(d); computePay(); }
   }
   recompute();
 }
@@ -318,35 +347,10 @@ $('#btn-export-detail').addEventListener('click', async () => {
 // =====================================================================
 // ② THÙ LAO
 // =====================================================================
-const pay = { wb: null, report: null, result: null, view: 'YHDP' };
+// Dùng chung File tổ chức thi đã tải (xem loadTcFile ở tab ①).
+const pay = { report: null, result: null, view: 'YHDP' };
 
-$('#pay-file').addEventListener('change', async (e) => {
-  const f = e.target.files[0];
-  const st = $('#pay-status');
-  if (!f) return;
-  try {
-    setStatus(st, 'Đang đọc file…');
-    pay.wb = new ExcelJS.Workbook();
-    await pay.wb.xlsx.load(await f.arrayBuffer());
-    const names = pay.wb.worksheets.map((w) => w.name);
-    const sel = $('#pay-sheet');
-    sel.innerHTML = names.map((n) => `<option>${esc(n)}</option>`).join('');
-    sel.disabled = false;
-    sel.value = names.find((n) => parseViDate(n)) || names.find((n) => n !== 'Mau') || names[0];
-    loadPaySheet();
-  } catch (err) {
-    setStatus(st, `Không đọc được file: ${err.message}`, 'err');
-  }
-});
-$('#pay-sheet').addEventListener('change', loadPaySheet);
 $('#pay-date').addEventListener('change', () => computePay());
-
-function loadPaySheet() {
-  const ws = pay.wb.getWorksheet($('#pay-sheet').value);
-  pay.report = readReportSheet(ws);
-  $('#pay-date').value = dateToInput(pay.report.date);
-  computePay();
-}
 
 function computePay() {
   const st = $('#pay-status');
@@ -354,8 +358,8 @@ function computePay() {
   const d = inputToDate($('#pay-date').value);
   $('#pay-day').textContent = d ? `${dayLabel(d)} → ${cfg.payDays.includes(weekday(d)) ? 'tính tất cả các ca' : `chỉ tính ca từ ${cfg.afterHours}`}` : '';
   const nNames = pay.report.rows.reduce((s, r) => s + r.names.length, 0);
-  const msgs = [...pay.report.warnings];
-  if (!nNames) msgs.push('Chưa có tên CBCT nào trong cột H.');
+  const msgs = pay.report.warnings.filter((w) => !(d && /Không xác định được ngày thi/.test(w)));
+  if (!nNames) msgs.push('Chưa có tên CBCT nào trong cột H (Họ tên CBCT) của file.');
   setStatus(st, `Đọc ${pay.report.rows.length} dòng môn thi, ${nNames} lượt CBCT. ${msgs.join(' ')}`, msgs.length ? 'err' : 'ok');
   if (!d) { $('#pay-results').hidden = true; return; }
   pay.result = computePayroll(d, pay.report.rows, cfg);
@@ -484,4 +488,5 @@ $('#btn-clear-alias').addEventListener('click', () => {
 // ---------------- Khởi động ----------------
 await initConfig();
 renderSettings();
+renderTcSource();
 

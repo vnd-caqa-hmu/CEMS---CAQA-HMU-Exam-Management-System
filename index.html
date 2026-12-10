@@ -33,7 +33,7 @@
             <label>File tổ chức thi <input type="file" id="schedule-file" accept=".xlsx"></label>
             <label>Ngày thi <input type="date" id="check-date"></label>
           </div>
-          <p class="note small">⚠ Lưu ý: Sheet thông tin tổ chức thi cần check thì cần để ở <b>sheet đầu tiên</b> của file. File theo mẫu báo cáo tổ chức thi, dữ liệu từ dòng 19 (GIỜ THI, TÊN MÔN, KHỐI, ĐỐI TƯỢNG, LẦN).</p>
+          <p class="note small">⚠ Lưu ý: Sheet thông tin tổ chức thi cần check thì cần để ở <b>sheet đầu tiên</b> của file. File theo mẫu báo cáo tổ chức thi, dữ liệu từ dòng 19 (GIỜ THI, TÊN MÔN, KHỐI, ĐỐI TƯỢNG, LẦN, SL CBCT, Họ tên CBCT). Chỉ cần tải 1 lần, tab ② Thù lao dùng luôn file này.</p>
           <p id="schedule-status" class="status"></p>
         </div>
         <div class="card">
@@ -78,10 +78,10 @@
     <section id="tab-pay" class="panel">
       <div class="card">
         <h2>Tính thù lao coi thi</h2>
-        <p class="muted small">Tải file báo cáo tổ chức thi của ngày đã điền cột <b>Họ tên CBCT</b>. Chỉ tính thứ 7, Chủ nhật và các ca bắt đầu từ 17h.</p>
+        <p class="muted small">Dùng chung <b>File tổ chức thi</b> đã tải ở tab ① (sheet đầu tiên, cột <b>Họ tên CBCT</b>), không cần tải lại. Chỉ tính thứ 7, Chủ nhật và các ca bắt đầu từ 17h.</p>
+        <p class="small" id="pay-source"></p>
         <div class="row">
-          <label>File báo cáo <input type="file" id="pay-file" accept=".xlsx"></label>
-          <label>Sheet <select id="pay-sheet" disabled></select></label>
+          <label>Chọn file khác <input type="file" id="pay-file" accept=".xlsx"></label>
           <label>Ngày thi <input type="date" id="pay-date"></label>
           <span id="pay-day" class="pill"></span>
         </div>
@@ -143,8 +143,8 @@
         </ol>
         <h3>Tính thù lao</h3>
         <ol>
-          <li>Tải file báo cáo ngày đã điền <b>Họ tên CBCT</b> (mỗi người một dòng trong ô).</li>
-          <li>Kiểm tra ngày thi (lấy theo tên sheet dạng <code>dd.mm.yy</code>).</li>
+          <li>Không cần tải lại: tab này dùng luôn <b>File tổ chức thi</b> đã tải ở tab ①, lấy cột <b>Họ tên CBCT</b> (mỗi người một dòng trong ô). Chưa tải ở tab ① thì chọn file ngay tại tab này. Không cần tính thù lao thì bỏ qua tab này.</li>
+          <li>Kiểm tra ngày thi (dùng chung với tab ①).</li>
           <li>Xem 3 bảng Viện YHDP, Viện RHM, Trường rồi bấm <b>Xuất Excel thanh toán</b>.</li>
         </ol>
         <p>Cách tính: mỗi cán bộ, mỗi buổi (Sáng &lt; 12h, Chiều 12h–17h, Tối từ 17h), mỗi nguồn: 1 ca 200.000đ, 2 ca 400.000đ, từ 3 ca 500.000đ. Ví dụ sáng thứ 7 coi 2 ca Trường + 1 ca YHDP = 400.000 + 200.000 = 600.000đ.</p>
@@ -154,7 +154,7 @@
     </section>
   </main>
 
-  <footer class="footer">Phát triển bởi VND - Trung tâm Khảo thí &amp; Đảm bảo chất lượng giáo dục, Trường ĐH Y HN</footer>
+  <footer class="footer">Phát triển bởi Trung tâm Khảo thí &amp; Đảm bảo chất lượng giáo dục, Trường ĐH Y HN</footer>
 
   <script src="lib/exceljs.min.js"></script>
   <script type="module" src="app.js"></script>

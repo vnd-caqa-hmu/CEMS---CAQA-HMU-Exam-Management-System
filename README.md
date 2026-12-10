@@ -11,6 +11,7 @@ Mọi file PDF/Excel được xử lý ngay trên máy người dùng, không g�
 
 Phần mềm chỉ đọc **sheet đầu tiên** của file (tên sheet đặt gì cũng được), dữ liệu từ dòng 19 tới dòng `TỔNG SỐ`, các cột theo mẫu báo cáo:
 `B GIỜ THI | C TÊN MÔN | D KHỐI | E ĐỐI TƯỢNG | F LẦN | G SL CBCT | H Họ tên CBCT`. Ngày thi lấy theo tên sheet (`dd.mm.yy`) hoặc ô W1–W3 nếu có, không có thì lấy theo PDF.
+Chỉ cần tải file **một lần** ở tab ①: tab ② Thù lao dùng luôn file đó (cột Họ tên CBCT). Người không cần tính thù lao chỉ dùng tab ①.
 
 ## Bật GitHub Pages
 
