@@ -60,14 +60,21 @@ export function matchSchedule(schedule, groups, cfg = {}) {
   }
   for (const s of schedule) if (!usedS.has(s)) results.push({ schedule: s, group: null, score: 0, status: 'missing-pdf' });
   for (const g of groups) if (!usedG.has(g)) results.push({ schedule: null, group: g, score: 0, status: 'unmatched-pdf' });
-  return results.sort((a, b) => {
-    const ta = (a.schedule || a.group).time || '';
-    const tb = (b.schedule || b.group).time || '';
-    return ta.localeCompare(tb);
-  });
+  return sortByFileOrder(results, schedule);
 }
 
-/** Dòng báo cáo: khối/đối tượng/tên môn từ lịch (nếu có), số liệu từ PDF. */
+/**
+ * Giữ nguyên thứ tự môn như file Tổ chức thi gốc.
+ * Môn chỉ có trong PDF (không có trong file) xếp cuối, theo giờ thi.
+ */
+export function sortByFileOrder(results, schedule) {
+  const pos = new Map(schedule.map((s, i) => [s, i]));
+  const inFile = results.filter((r) => r.schedule).sort((a, b) => pos.get(a.schedule) - pos.get(b.schedule));
+  const pdfOnly = results.filter((r) => !r.schedule).sort((a, b) => (a.group.time || '').localeCompare(b.group.time || ''));
+  return inFile.concat(pdfOnly);
+}
+
+/** Dòng báo cáo: khối/đối tượng/tên môn từ file TC thi (nếu có), số liệu từ PDF. Giữ thứ tự của results. */
 export function buildReportLines(results) {
   return results
     .map(({ schedule: s, group: g }) => ({
@@ -79,6 +86,5 @@ export function buildReportLines(results) {
       rooms: g ? g.rooms : [],
       count: g ? g.count : null,
       kddk: g ? g.kddk : null,
-    }))
-    .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    }));
 }

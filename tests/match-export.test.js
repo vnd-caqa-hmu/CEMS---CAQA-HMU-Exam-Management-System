@@ -46,10 +46,18 @@ test('lựa chọn đã ghi nhớ thắng tuyệt đối', () => {
 test('dòng báo cáo: lấy khối/đối tượng từ lịch, số liệu từ PDF', () => {
   const s = [sched('08:30', 'Tiếng Anh chuyên ngành nâng cao 2', 'Y2', 'CN Điều dưỡng CT Tiên tiến'), sched('07:00', 'Môn thiếu PDF', 'Y1', 'BSYK')];
   const lines = buildReportLines(matchSchedule(s, [pdfTA, grp('16:00', 'Môn lạ', 'YHDP')], cfg));
-  assert.deepEqual(lines.map((l) => l.time), ['07:00', '08:30', '16:00']);
-  assert.deepEqual(lines[1], { time: '08:30', subject: 'Tiếng Anh chuyên ngành nâng cao 2', khoi: 'Y2', doiTuong: 'CN Điều dưỡng CT Tiên tiến', lan: '1', rooms: ['401A', '402A', '403A'], count: 120, kddk: 6 });
-  assert.equal(lines[0].count, null);
+  // Giữ thứ tự như file TC thi (08:30 rồi 07:00), môn chỉ có trong PDF xếp cuối.
+  assert.deepEqual(lines.map((l) => l.time), ['08:30', '07:00', '16:00']);
+  assert.deepEqual(lines[0], { time: '08:30', subject: 'Tiếng Anh chuyên ngành nâng cao 2', khoi: 'Y2', doiTuong: 'CN Điều dưỡng CT Tiên tiến', lan: '1', rooms: ['401A', '402A', '403A'], count: 120, kddk: 6 });
+  assert.equal(lines[1].count, null);
   assert.equal(lines[2].khoi, '');
+});
+
+test('giữ nguyên thứ tự môn của file TC thi dù ghép với PDF', () => {
+  const s = [sched('08:00', 'Tiếng anh chung 3', 'Y1', 'CN ĐD TT'), sched('08:00', 'Ngoại ngữ 3 (Pháp)', 'Y2', 'BSYK'), sched('13:30', 'Lý sinh y học', 'Y1', 'PHCN'), sched('09:00', 'Tiếng anh chung 3 (nói)', 'Y1', 'CN ĐD TT')];
+  const g = [grp('08:00', 'Ngoại ngữ 3 (Pháp)', 'Y2 BSYK'), grp('08:00', 'Tiếng anh chung 3', 'Y1 CN ĐD TT'), grp('09:00', 'Tiếng anh chung 3 (nói)', 'Y1 CN ĐD TT'), grp('10:00', 'Môn ngoài file', 'X')];
+  const lines = buildReportLines(matchSchedule(s, g, cfg));
+  assert.deepEqual(lines.map((l) => l.subject), ['Tiếng anh chung 3', 'Ngoại ngữ 3 (Pháp)', 'Lý sinh y học', 'Tiếng anh chung 3 (nói)', 'Môn ngoài file']);
 });
 
 test('xuất báo cáo theo mẫu', async () => {
