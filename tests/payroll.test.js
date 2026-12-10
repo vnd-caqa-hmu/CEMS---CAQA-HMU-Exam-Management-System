@@ -108,3 +108,17 @@ test('dòng có tên CBCT nhưng không đọc được giờ thì cảnh báo',
   assert.equal(rep.rows.length, 1);
   assert.ok(rep.warnings.some((w) => /dòng 19/.test(w)));
 });
+
+test('đọc file tổ chức thi: sheet tên bất kỳ, lấy cả cột LẦN', () => {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Sheet bất kỳ');
+  ws.getCell('B19').value = 8.5 / 24; ws.getCell('C19').value = 'Vi sinh'; ws.getCell('D19').value = 'Y3';
+  ws.getCell('E19').value = 'BS Y khoa'; ws.getCell('F19').value = 2;
+  ws.getCell('C20').value = 'TỔNG SỐ';
+  const rep = readReportSheet(ws);
+  assert.equal(rep.date, null);
+  assert.deepEqual(
+    { time: rep.rows[0].time, subject: rep.rows[0].subject, khoi: rep.rows[0].khoi, doiTuong: rep.rows[0].doiTuong, lan: rep.rows[0].lan },
+    { time: '08:30', subject: 'Vi sinh', khoi: 'Y3', doiTuong: 'BS Y khoa', lan: '2' }
+  );
+});

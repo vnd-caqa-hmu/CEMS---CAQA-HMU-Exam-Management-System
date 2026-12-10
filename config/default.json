@@ -1,7 +1,18 @@
 {
-  "sheetUrl": "",
-  "sheetName": "HKI 26-27",
-  "rooms": [],
+  "rooms": [
+    { "room": "202", "capacity": 41, "note": "1 cửa B: B (186-226)" },
+    { "room": "203", "capacity": 72, "note": "2 cửa: A (150-185), B (114-149)" },
+    { "room": "204", "capacity": 72, "note": "2 cửa: A (78-113), B (42-77)" },
+    { "room": "205", "capacity": 41, "note": "1 cửa A: A (1-41)" },
+    { "room": "301", "capacity": 62, "note": "2 cửa: A (484-514), B (453-483)" },
+    { "room": "302", "capacity": 72, "note": "2 cửa: A (417-452), B (381-416)" },
+    { "room": "303", "capacity": 72, "note": "2 cửa: A (345-380), B (309-344)" },
+    { "room": "304", "capacity": 49, "note": "1 cửa A: A (260-308)" },
+    { "room": "401", "capacity": 62, "note": "2 cửa: A (738-768), B (707-737)" },
+    { "room": "402", "capacity": 72, "note": "2 cửa: A (671-706), B (635-670)" },
+    { "room": "403", "capacity": 72, "note": "2 cửa: A (599-634), B (564-598, 999)" },
+    { "room": "404", "capacity": 49, "note": "1 cửa A: A (515-563)" }
+  ],
   "sources": {
     "YHDP": [
       "YHDP",

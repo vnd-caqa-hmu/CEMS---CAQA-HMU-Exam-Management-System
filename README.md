@@ -2,10 +2,15 @@
 
 Trang web tĩnh (chạy hoàn toàn trên trình duyệt, host trên GitHub Pages) giúp Trung tâm Khảo thí & ĐBCLGD, Trường ĐH Y Hà Nội:
 
-1. **Kiểm tra danh sách thi PDF** của một ngày thi: ghép với lịch thi trên Google Sheet, cảnh báo phòng vượt công suất (gộp cửa A/B), sinh viên trùng mã trong cùng ca, môn thiếu PDF; xuất **Báo cáo tổ chức thi** theo file Excel mẫu.
+1. **Kiểm tra danh sách thi PDF** của một ngày thi: so với **file Tổ chức thi** (Excel theo mẫu báo cáo) do người dùng tải lên, cảnh báo phòng vượt công suất (gộp cửa A/B), sinh viên trùng mã trong cùng ca, môn thiếu PDF; xuất **Báo cáo tổ chức thi** theo file Excel mẫu.
 2. **Tính thù lao coi thi** theo buổi, tách 3 nguồn thanh toán: Viện YHDP, Viện RHM, Trường. Chỉ tính thứ 7, Chủ nhật và ca bắt đầu từ 17h.
 
-Mọi file PDF/Excel được xử lý ngay trên máy người dùng, không gửi lên máy chủ nào. Trang chỉ đọc Google Sheet lịch thi.
+Mọi file PDF/Excel được xử lý ngay trên máy người dùng, không gửi lên máy chủ nào.
+
+## File Tổ chức thi
+
+Phần mềm chỉ đọc **sheet đầu tiên** của file (tên sheet đặt gì cũng được), dữ liệu từ dòng 19 tới dòng `TỔNG SỐ`, các cột theo mẫu báo cáo:
+`B GIỜ THI | C TÊN MÔN | D KHỐI | E ĐỐI TƯỢNG | F LẦN | G SL CBCT | H Họ tên CBCT`. Ngày thi lấy theo tên sheet (`dd.mm.yy`) hoặc ô W1–W3 nếu có, không có thì lấy theo PDF.
 
 ## Bật GitHub Pages
 
@@ -15,26 +20,28 @@ Mọi file PDF/Excel được xử lý ngay trên máy người dùng, không g�
 
 > GitHub Pages miễn phí cần repo **công khai** (Public) với tài khoản GitHub Free. Repo này không chứa dữ liệu sinh viên.
 
-## Đổi lịch thi mỗi học kỳ
+## Cấu hình chung (chỉ quản trị)
 
-Vào tab **Cài đặt** → dán link Google Sheet và tên sheet mới (ví dụ `HKII 26-27`) → **Thử kết nối** → **Lưu cài đặt**.
-Sheet phải chia sẻ *Bất kỳ ai có đường liên kết → Người xem* và có các cột `NGÀY THI | GIỜ THI | TÊN MÔN | KHỐI | ĐỐI TƯỢNG | LẦN`.
+Người dùng không thấy tab cài đặt. Mọi người dùng chung `config/default.json` (công suất phòng, mức tiền, ngày tính tiền, từ khóa nguồn thanh toán, từ viết tắt, cặp ghép tên môn) và `templates/Mau_Bao_cao.xlsx`.
 
-Muốn đổi mặc định cho mọi người: sửa `config/default.json` (link, tên sheet, công suất phòng, mức tiền, từ khóa nguồn thanh toán).
+- Mở trang quản trị: thêm `?admin` vào cuối địa chỉ, ví dụ `https://vnd-caqa-hmu.github.io/CEMS-CAQA-HMU/?admin`.
+- Sửa **từ viết tắt**, chọn ghép tay ở bảng *Ghép File TC thi ↔ PDF* → **Xuất cấu hình (default.json)** → chép vào `config/` (thay file cũ) → commit + push bằng GitHub Desktop. Sau 1–2 phút mọi người dùng cấu hình mới; bấm **Bỏ bản nháp** trên máy quản trị.
+- Đổi file mẫu: **Tải mẫu khác để thử** → kiểm tra → **Tải file mẫu đang dùng** → chép vào `templates/Mau_Bao_cao.xlsx` → commit + push.
+- Công suất phòng, mức tiền, nguồn thanh toán: sửa thẳng trong `config/default.json` rồi push.
+
+Chỉ người có quyền push lên repo mới thay đổi được cấu hình cho mọi người. Cặp ghép tay người dùng chọn chỉ lưu trên trình duyệt của họ.
 
 ## Cấu trúc
 
 ```
 index.html, style.css, app.js   Giao diện
 js/util.js           Chuẩn hóa chữ, giờ, ngày, phòng
-js/sheet-reader.js   Đọc lịch thi Google Sheet (CSV)
 js/pdf-parser.js     Đọc PDF danh sách thi (pdf.js)
 js/checks.js         Trùng mã SV, công suất phòng, bảng thống kê
 js/matcher.js        Ghép lịch thi với PDF
 js/report-export.js  Ghi báo cáo vào file Excel mẫu (ExcelJS)
-js/payroll.js        Tính thù lao
-js/config.js         Lưu/nhập/xuất cấu hình
-lib/                 pdf.js 4.10, ExcelJS 4.4 (để sẵn, không cần CDN)
+js/payroll.js        Đọc file Tổ chức thi (mẫu báo cáo, từ dòng 19), tính thù lao
+js/config.js         Cấu hình chung + phần lưu riêng trên trình duyệtlib/                 pdf.js 4.10, ExcelJS 4.4 (để sẵn, không cần CDN)
 templates/           File Excel mẫu báo cáo
 config/default.json  Cấu hình mặc định
 tests/               Kiểm thử tự động (Node 20+)

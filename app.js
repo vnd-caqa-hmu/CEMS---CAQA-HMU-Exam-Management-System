@@ -1,13 +1,12 @@
 // Giao diện web tĩnh Công cụ Khảo thí HMU. Logic xử lý nằm trong js/*.js.
 import * as pdfjsLib from './lib/pdf.min.mjs';
 import { formatDate, parseViDate, sameDate, weekday } from './js/util.js';
-import { fetchSchedule, filterByDate } from './js/sheet-reader.js';
 import { extractPdf, groupExams } from './js/pdf-parser.js';
 import { checkDuplicates, checkCapacity, detailSummary } from './js/checks.js';
 import { matchSchedule, buildReportLines, aliasKey, scheduleKey } from './js/matcher.js';
 import { buildReport } from './js/report-export.js';
 import { readReportSheet, computePayroll, buildPayrollWorkbook, SOURCES, SOURCE_LABEL } from './js/payroll.js';
-import { loadConfig, saveConfig, parseConfigText } from './js/config.js';
+import { buildConfig, loadLocal, saveLocal, exportDefaultConfig } from './js/config.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('./lib/pdf.worker.min.mjs', import.meta.url).href;
 const ExcelJS = window.ExcelJS;
@@ -47,14 +46,27 @@ function table(columns, rows, rowClass = () => '') {
 }
 
 // ---------------- Cấu hình ----------------
+// Mọi người dùng chung config/default.json; máy này chỉ lưu thêm cặp ghép tay (và bản nháp của quản trị).
+const IS_ADMIN = new URLSearchParams(location.search).has('admin');
 let DEFAULTS = null;
+let local = {};
 let cfg = null;
 
 async function initConfig() {
-  DEFAULTS = await (await fetch('config/default.json')).json();
-  cfg = loadConfig(DEFAULTS);
+  const res = await fetch('config/default.json', { cache: 'no-cache' });
+  DEFAULTS = await res.json();
+  local = loadLocal();
+  if (!IS_ADMIN) delete local.abbreviations; // bản nháp viết tắt chỉ dùng cho quản trị
+  cfg = buildConfig(DEFAULTS, local);
 }
-const persist = () => saveConfig(cfg);
+const persist = () => { saveLocal(local); cfg = buildConfig(DEFAULTS, local); };
+
+/** Ghi nhớ (hoặc bỏ, khi scheduleKey = null) một cặp ghép tay trên máy này. */
+function setAlias(k, sk) {
+  local.aliases = local.aliases || {};
+  if (sk === null && !(k in (DEFAULTS.aliases || {}))) delete local.aliases[k];
+  else local.aliases[k] = sk;
+}
 
 // ---------------- Tabs ----------------
 $$('.tab').forEach((b) => b.addEventListener('click', () => {
@@ -70,34 +82,41 @@ const state = { schedule: null, scheduleIssues: [], files: [] };
 
 function checkDate() { return inputToDate($('#check-date').value); }
 
-function renderScheduleSource() {
-  $('#schedule-source').textContent = `Nguồn: sheet "${cfg.sheetName}" (đổi ở Cài đặt mỗi học kỳ)`;
+/** Sheet đầu tiên (theo thứ tự tab trong Excel), bỏ qua sheet bị ẩn. */
+function firstSheet(wb) {
+  const list = wb.worksheets.slice().sort((a, b) => (a.orderNo ?? a.id) - (b.orderNo ?? b.id));
+  return list.find((w) => !w.state || w.state === 'visible') || list[0];
 }
 
-$('#btn-load-schedule').addEventListener('click', async () => {
+// Bước 1: đọc file Tổ chức thi (sheet đầu tiên, theo mẫu báo cáo, từ dòng 19).
+$('#schedule-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
   const st = $('#schedule-status');
-  const d = checkDate();
-  if (!d) return setStatus(st, 'Hãy chọn ngày thi trước.', 'err');
-  setStatus(st, 'Đang tải lịch thi…');
+  if (!f) return;
   try {
-    const all = await fetchSchedule(cfg.sheetUrl, cfg.sheetName);
-    state.schedule = filterByDate(all, d);
-    state.scheduleIssues = all.filter((r) => r.issue && (!r.date || sameDate(r.date, d))).map((r) => r.issue);
-    if (!state.schedule.length) setStatus(st, `Đã đọc ${all.length} dòng lịch nhưng không có môn nào ngày ${formatDate(d)}. Kiểm tra ngày hoặc tên sheet.`, 'err');
-    else setStatus(st, `✓ Đã tải ${state.schedule.length} môn thi ngày ${dayLabel(d)} (trong ${all.length} dòng của sheet).`, 'ok');
-  } catch (e) {
+    setStatus(st, 'Đang đọc file…');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await f.arrayBuffer());
+    const ws = firstSheet(wb);
+    if (!ws) throw new Error('file không có sheet nào.');
+    const rep = readReportSheet(ws);
+    state.schedule = rep.rows.map((r) => ({ time: r.time, subject: r.subject, khoi: r.khoi, doiTuong: r.doiTuong, lan: r.lan }));
+    state.scheduleIssues = rep.warnings.filter((w) => !/ngày thi|Tên sheet là ngày/i.test(w));
+    if (rep.date) $('#check-date').value = dateToInput(rep.date);
+    if (!state.schedule.length) {
+      setStatus(st, `Sheet đầu tiên "${ws.name}" không có môn thi nào từ dòng 19 (cần có GIỜ THI và TÊN MÔN). Hãy kiểm tra sheet cần check đã để ở vị trí đầu tiên chưa.`, 'err');
+    } else {
+      setStatus(st, `✓ Đã đọc ${state.schedule.length} môn thi từ sheet "${ws.name}"${rep.date ? ` – ${dayLabel(rep.date)}` : ''}.`, 'ok');
+    }
+  } catch (err) {
     state.schedule = null;
     state.scheduleIssues = [];
-    setStatus(st, `${e.message} Bạn vẫn có thể kiểm tra chỉ với PDF.`, 'err');
+    setStatus(st, `Không đọc được file: ${err.message}`, 'err');
   }
   recompute();
 });
 
-$('#check-date').addEventListener('change', () => {
-  state.scheduleIssues = [];
-  if (state.schedule) { state.schedule = null; setStatus($('#schedule-status'), 'Đã đổi ngày, hãy tải lại lịch thi.'); }
-  recompute();
-});
+$('#check-date').addEventListener('change', () => recompute());
 
 // Kéo thả PDF
 const dz = $('#dropzone');
@@ -123,8 +142,8 @@ async function addPdfs(list) {
     }
   }
   bar.hidden = true;
-  // Chưa tải lịch thì lấy ngày theo PDF
-  if (!state.schedule) {
+  // Chưa có ngày thi (file tổ chức thi không ghi ngày) thì lấy ngày theo PDF
+  if (!checkDate()) {
     const d = state.files.find((f) => f.date)?.date;
     if (d) $('#check-date').value = dateToInput(d);
   }
@@ -171,12 +190,12 @@ function recompute() {
     for (const w of f.warnings) warns.push(['amber', `${f.fileName}: ${w}`]);
   }
   if (state.schedule) {
-    for (const r of results.filter((x) => x.status === 'missing-pdf')) warns.push(['amber', `Lịch có môn "${r.schedule.subject}" (${r.schedule.khoi} – ${r.schedule.doiTuong}, ${r.schedule.time}) nhưng chưa có PDF.`]);
-    for (const r of results.filter((x) => x.status === 'unmatched-pdf')) warns.push(['amber', `PDF môn "${r.group.subject}" (${r.group.doiTuong}, ${r.group.time}) không có trong lịch thi.`]);
+    for (const r of results.filter((x) => x.status === 'missing-pdf')) warns.push(['amber', `File tổ chức thi có môn "${r.schedule.subject}" (${r.schedule.khoi} – ${r.schedule.doiTuong}, ${r.schedule.time}) nhưng chưa có PDF.`]);
+    for (const r of results.filter((x) => x.status === 'unmatched-pdf')) warns.push(['amber', `PDF môn "${r.group.subject}" (${r.group.doiTuong}, ${r.group.time}) không có trong file tổ chức thi.`]);
   }
-  for (const m of state.scheduleIssues) warns.push(['amber', `Google Sheet – ${m}`]);
+  for (const m of state.scheduleIssues) warns.push(['amber', `File tổ chức thi – ${m}`]);
   const unknownCap = caps.filter((x) => x.status === 'unknown').map((x) => x.base);
-  if (unknownCap.length) warns.push(['amber', `Chưa khai công suất cho phòng: ${[...new Set(unknownCap)].join(', ')} (vào Cài đặt).`]);
+  if (unknownCap.length) warns.push(['amber', `Phòng không có trong danh sách phòng thi của hệ thống: ${[...new Set(unknownCap)].join(', ')}. Kiểm tra lại số phòng trong PDF.`]);
   $('#warnings').innerHTML = warns.length
     ? `<ul class="warn-list">${warns.map(([k, m]) => `<li class="${k}">${k === 'red' ? '⛔' : '⚠'} ${esc(m)}</li>`).join('')}</ul>`
     : '<p class="ok-msg">✓ Không phát hiện vấn đề: không trùng mã SV, không phòng nào vượt công suất.</p>';
@@ -188,7 +207,7 @@ function recompute() {
   $('#summary-cards').innerHTML = [
     `<div class="stat ${nRed ? 'red' : 'green'}"><div class="label">Lỗi cần xử lý</div><div class="value">${nRed}</div></div>`,
     `<div class="stat amber"><div class="label">Cần xem lại</div><div class="value">${warns.length - nRed}</div></div>`,
-    state.schedule ? `<div class="stat"><div class="label">Môn trong lịch có PDF</div><div class="value">${matched}/${schedule.length}</div></div>` : '',
+    state.schedule ? `<div class="stat"><div class="label">Môn trong file TC thi có PDF</div><div class="value">${matched}/${schedule.length}</div></div>` : '',
     `<div class="stat"><div class="label">Số file PDF · nhóm môn</div><div class="value">${state.files.length} · ${groups.length}</div></div>`,
     `<div class="stat"><div class="label">Tổng thí sinh</div><div class="value">${totalSv.toLocaleString('vi-VN')}</div></div>`,
   ].join('');
@@ -222,9 +241,9 @@ function renderMatchTable(results, groups) {
   const html = table([
     { label: '', html: (r) => statusIcon[r.status] },
     { label: 'Giờ', get: (r) => (r.schedule || r.group).time },
-    { label: 'Tên môn (lịch)', left: true, get: (r) => r.schedule?.subject ?? '—' },
+    { label: 'Tên môn (file TC thi)', left: true, get: (r) => r.schedule?.subject ?? '—' },
     { label: 'Khối', get: (r) => r.schedule?.khoi ?? '' },
-    { label: 'Đối tượng (lịch)', left: true, get: (r) => r.schedule?.doiTuong ?? '' },
+    { label: 'Đối tượng (file TC thi)', left: true, get: (r) => r.schedule?.doiTuong ?? '' },
     { label: 'Lần', get: (r) => (r.schedule || r.group).lan },
     {
       label: 'PDF ghép', left: true,
@@ -246,20 +265,20 @@ function renderMatchTable(results, groups) {
   $$('#match-table select').forEach((sel) => sel.addEventListener('change', () => {
     const sk = sel.dataset.sched;
     // Bỏ ghi nhớ cũ trỏ tới dòng lịch này
-    for (const [k, v] of Object.entries(cfg.aliases)) if (v === sk) delete cfg.aliases[k];
+    for (const [k, v] of Object.entries(cfg.aliases)) if (v === sk) setAlias(k, null);
     const g = byKey.get(sel.value);
-    if (g) cfg.aliases[aliasKey(g)] = sk;
+    if (g) setAlias(aliasKey(g), sk);
     persist();
     recompute();
   }));
   $$('#match-table button[data-confirm]').forEach((b) => b.addEventListener('click', () => {
     const r = results.find((x) => x.schedule && scheduleKey(x.schedule) === b.dataset.confirm);
-    if (r?.group) { cfg.aliases[aliasKey(r.group)] = b.dataset.confirm; persist(); recompute(); }
+    if (r?.group) { setAlias(aliasKey(r.group), b.dataset.confirm); persist(); recompute(); }
   }));
 }
 
 async function getTemplate() {
-  const stored = localStorage.getItem(TEMPLATE_KEY);
+  const stored = IS_ADMIN ? localStorage.getItem(TEMPLATE_KEY) : null; // mẫu thử chỉ dùng cho quản trị
   if (stored) {
     const { data } = JSON.parse(stored);
     return Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer;
@@ -382,144 +401,87 @@ $('#btn-export-pay').addEventListener('click', async () => {
 });
 
 // =====================================================================
-// ③ CÀI ĐẶT
+// ⚙ QUẢN TRỊ (chỉ hiện khi mở trang với ?admin)
+// Công suất phòng, mức tiền, nguồn thanh toán nằm trong config/default.json, không hiển thị.
 // =====================================================================
-function roomRow(r = { room: '', capacity: '', note: '' }) {
-  const tr = document.createElement('tr');
-  tr.innerHTML = `<td><input type="text" class="r-room" value="${esc(r.room)}"></td><td><input type="number" class="r-cap" min="0" value="${esc(r.capacity)}"></td><td><input type="text" class="r-note" value="${esc(r.note || '')}"></td><td><button class="btn small danger" title="Xóa">×</button></td>`;
-  tr.querySelector('button').addEventListener('click', () => tr.remove());
-  return tr;
-}
-
 function renderSettings() {
-  $('#cfg-sheet-url').value = cfg.sheetUrl;
-  $('#cfg-sheet-name').value = cfg.sheetName;
-  const tbody = $('#rooms-table tbody');
-  tbody.innerHTML = '';
-  [...cfg.rooms].sort((a, b) => String(a.room).localeCompare(String(b.room), 'vi', { numeric: true })).forEach((r) => tbody.appendChild(roomRow(r)));
-  [1, 2, 3].forEach((i) => { $(`#cfg-rate-${i}`).value = cfg.rates[i - 1] ?? ''; });
-  $$('.cfg-payday').forEach((c) => { c.checked = cfg.payDays.includes(+c.value); });
-  $('#cfg-after-hours').value = cfg.afterHours;
-  $('#cfg-src-yhdp').value = (cfg.sources.YHDP || []).join(', ');
-  $('#cfg-src-rhm').value = (cfg.sources.RHM || []).join(', ');
+  if (!IS_ADMIN) return;
   $('#cfg-abbr').value = Object.entries(cfg.abbreviations || {}).map(([k, v]) => `${k} = ${v}`).join('\n');
   $('#alias-count').textContent = Object.keys(cfg.aliases || {}).length;
+  $('#alias-local-count').textContent = Object.keys(local.aliases || {}).length;
   const t = localStorage.getItem(TEMPLATE_KEY);
-  $('#template-name').textContent = t ? JSON.parse(t).name : 'Mẫu có sẵn (Báo cáo tổ chức thi)';
+  $('#template-name').textContent = t ? `${JSON.parse(t).name} (đang thử trên máy này)` : 'Mẫu có sẵn (templates/Mau_Bao_cao.xlsx)';
 }
 
-function readSettingsForm() {
-  const list = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
-  const rooms = $$('#rooms-table tbody tr')
-    .map((tr) => ({ room: tr.querySelector('.r-room').value.trim(), capacity: Number(tr.querySelector('.r-cap').value), note: tr.querySelector('.r-note').value.trim() }))
-    .filter((r) => r.room && Number.isFinite(r.capacity) && r.capacity > 0);
+function readAbbreviations() {
   const abbreviations = {};
   for (const line of $('#cfg-abbr').value.split('\n')) {
     const m = line.match(/^\s*([^=]+?)\s*=\s*(.+?)\s*$/);
     if (m) abbreviations[m[1]] = m[2];
   }
-  return {
-    ...cfg,
-    sheetUrl: $('#cfg-sheet-url').value.trim(),
-    sheetName: $('#cfg-sheet-name').value.trim(),
-    rooms,
-    rates: [1, 2, 3].map((i) => Number($(`#cfg-rate-${i}`).value) || 0),
-    payDays: $$('.cfg-payday').filter((c) => c.checked).map((c) => +c.value),
-    afterHours: $('#cfg-after-hours').value || '17:00',
-    sources: { YHDP: list($('#cfg-src-yhdp').value), RHM: list($('#cfg-src-rhm').value) },
-    abbreviations,
-  };
+  return abbreviations;
 }
 
-$('#btn-add-room').addEventListener('click', () => $('#rooms-table tbody').appendChild(roomRow()));
-$('#btn-paste-rooms').addEventListener('click', () => { $('#paste-rooms').value = ''; $('#paste-dialog').showModal(); });
-$('#paste-dialog').addEventListener('close', () => {
-  if ($('#paste-dialog').returnValue !== 'ok') return;
-  const tbody = $('#rooms-table tbody');
-  for (const line of $('#paste-rooms').value.split('\n')) {
-    const m = line.trim().match(/^(.+?)[\s,;\t]+(\d+)\s*$/);
-    if (m) tbody.appendChild(roomRow({ room: m[1].trim(), capacity: +m[2] }));
-  }
-});
+if (IS_ADMIN) {
+  $('#tab-btn-settings').hidden = false;
+  $('#tab-settings').hidden = false;
 
-$('#btn-test-sheet').addEventListener('click', async () => {
-  const st = $('#test-sheet-status');
-  setStatus(st, 'Đang thử…');
-  try {
-    const rows = await fetchSchedule($('#cfg-sheet-url').value.trim(), $('#cfg-sheet-name').value.trim());
-    const dates = [...new Set(rows.filter((r) => r.date).map((r) => formatDate(r.date)))];
-    setStatus(st, `✓ Đọc được ${rows.length} môn thi, ${dates.length} ngày (${dates[0] || ''} … ${dates[dates.length - 1] || ''}).`, 'ok');
-  } catch (e) {
-    setStatus(st, e.message, 'err');
-  }
-});
-
-$('#btn-save-cfg').addEventListener('click', () => {
-  cfg = readSettingsForm();
-  persist();
-  renderSettings();
-  renderScheduleSource();
-  recompute();
-  if (pay.report) computePay();
-  setStatus($('#cfg-status'), '✓ Đã lưu cài đặt.', 'ok');
-});
-
-$('#btn-export-cfg').addEventListener('click', () => {
-  download(JSON.stringify(readSettingsForm(), null, 2), 'cems-cau-hinh.json', 'application/json');
-});
-
-$('#cfg-import').addEventListener('change', async (e) => {
-  const f = e.target.files[0];
-  e.target.value = '';
-  if (!f) return;
-  try {
-    cfg = parseConfigText(await f.text(), DEFAULTS);
+  $('#btn-save-cfg').addEventListener('click', () => {
+    local.abbreviations = readAbbreviations();
     persist();
     renderSettings();
-    renderScheduleSource();
-    setStatus($('#cfg-status'), `✓ Đã nhập cấu hình từ ${f.name}.`, 'ok');
-  } catch (err) {
-    setStatus($('#cfg-status'), err.message, 'err');
-  }
-});
+    recompute();
+    setStatus($('#cfg-status'), '✓ Đã lưu bản nháp trên máy này. Bấm "Xuất cấu hình" để đưa lên cho mọi người.', 'ok');
+  });
 
-$('#btn-reset-cfg').addEventListener('click', () => {
-  if (!window.confirm('Khôi phục toàn bộ cài đặt về mặc định? Bảng công suất phòng và các cặp ghép đã nhớ sẽ bị xóa.')) return;
-  cfg = structuredClone(DEFAULTS);
-  persist();
-  renderSettings();
-  renderScheduleSource();
-  setStatus($('#cfg-status'), 'Đã khôi phục mặc định.', 'ok');
-});
+  $('#btn-export-cfg').addEventListener('click', () => {
+    local.abbreviations = readAbbreviations();
+    persist();
+    download(exportDefaultConfig(DEFAULTS, cfg), 'default.json', 'application/json');
+    setStatus($('#cfg-status'), '✓ Đã xuất default.json. Chép vào thư mục config/ (thay file cũ) rồi commit + push. Sau khi web cập nhật, bấm "Bỏ bản nháp".', 'ok');
+  });
 
+  $('#btn-reset-cfg').addEventListener('click', () => {
+    if (!window.confirm('Bỏ bản nháp trên máy này (từ viết tắt và các cặp ghép tay chưa đưa lên) để dùng đúng cấu hình chung đang chạy trên web?')) return;
+    local = {};
+    persist();
+    renderSettings();
+    recompute();
+    setStatus($('#cfg-status'), 'Đã bỏ bản nháp, đang dùng cấu hình chung.', 'ok');
+  });
+
+  $('#template-input').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const buf = await f.arrayBuffer();
+      const test = new ExcelJS.Workbook();
+      await test.xlsx.load(buf);
+      let bin = '';
+      new Uint8Array(buf).forEach((b) => { bin += String.fromCharCode(b); });
+      localStorage.setItem(TEMPLATE_KEY, JSON.stringify({ name: f.name, data: btoa(bin) }));
+      renderSettings();
+      setStatus($('#cfg-status'), `✓ Đang thử file mẫu ${f.name} trên máy này.`, 'ok');
+    } catch (err) {
+      setStatus($('#cfg-status'), `File mẫu không hợp lệ: ${err.message}`, 'err');
+    }
+  });
+  $('#btn-reset-template').addEventListener('click', () => { localStorage.removeItem(TEMPLATE_KEY); renderSettings(); });
+  $('#btn-download-template').addEventListener('click', async () => {
+    download(await getTemplate(), 'Mau_Bao_cao.xlsx');
+  });
+}
+
+// Bỏ các cặp ghép tay đã chọn trên máy này (người dùng thường không thấy nút này).
 $('#btn-clear-alias').addEventListener('click', () => {
-  cfg.aliases = {};
+  delete local.aliases;
   persist();
   renderSettings();
   recompute();
 });
-
-$('#template-input').addEventListener('change', async (e) => {
-  const f = e.target.files[0];
-  e.target.value = '';
-  if (!f) return;
-  try {
-    const buf = await f.arrayBuffer();
-    const test = new ExcelJS.Workbook();
-    await test.xlsx.load(buf);
-    let bin = '';
-    new Uint8Array(buf).forEach((b) => { bin += String.fromCharCode(b); });
-    localStorage.setItem(TEMPLATE_KEY, JSON.stringify({ name: f.name, data: btoa(bin) }));
-    renderSettings();
-    setStatus($('#cfg-status'), `✓ Đã dùng file mẫu ${f.name}.`, 'ok');
-  } catch (err) {
-    setStatus($('#cfg-status'), `File mẫu không hợp lệ: ${err.message}`, 'err');
-  }
-});
-$('#btn-reset-template').addEventListener('click', () => { localStorage.removeItem(TEMPLATE_KEY); renderSettings(); });
 
 // ---------------- Khởi động ----------------
 await initConfig();
-renderScheduleSource();
 renderSettings();
-$('#check-date').value = dateToInput({ d: new Date().getDate(), m: new Date().getMonth() + 1, y: new Date().getFullYear() });
+

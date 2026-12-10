@@ -1,20 +1,34 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { mergeConfig, parseConfigText } from '../js/config.js';
+import { buildConfig, exportDefaultConfig } from '../js/config.js';
 
 const def = JSON.parse(fs.readFileSync('config/default.json', 'utf8'));
 
-test('mergeConfig giữ mặc định cho khóa thiếu', () => {
-  const c = mergeConfig(def, { sheetName: 'HKII 26-27', rooms: [{ room: '402', capacity: 80 }] });
-  assert.equal(c.sheetName, 'HKII 26-27');
-  assert.deepEqual(c.rates, [200000, 400000, 500000]);
-  assert.deepEqual(c.sources.YHDP, def.sources.YHDP);
-  assert.equal(c.rooms[0].capacity, 80);
+test('cấu hình chung có công suất 12 phòng, không còn Google Sheet', () => {
+  assert.equal(def.rooms.length, 12);
+  assert.equal(def.rooms.find((r) => r.room === '403').capacity, 72);
+  assert.equal(def.rooms.find((r) => r.room === '202').capacity, 41);
+  assert.ok(!('sheetUrl' in def) && !('sheetName' in def));
 });
 
-test('parseConfigText kiểm tra hợp lệ', () => {
-  assert.throws(() => parseConfigText('not json', def), /không hợp lệ/);
-  assert.throws(() => parseConfigText('{"rates":"x"}', def), /rates/);
-  assert.equal(parseConfigText('{"afterHours":"17:30"}', def).afterHours, '17:30');
+test('buildConfig: máy này chỉ thêm/bỏ cặp ghép, không đổi công suất hay mức tiền', () => {
+  const d = { ...def, aliases: { a: 'x', b: 'y' } };
+  const c = buildConfig(d, { aliases: { b: null, c: 'z' }, rooms: [], rates: [1] });
+  assert.deepEqual(c.aliases, { a: 'x', c: 'z' });
+  assert.deepEqual(c.rates, def.rates);
+  assert.equal(c.rooms.length, 12);
+});
+
+test('buildConfig: bản nháp viết tắt của quản trị', () => {
+  assert.deepEqual(buildConfig(def, { abbreviations: { TA: 'tiếng anh' } }).abbreviations, { TA: 'tiếng anh' });
+  assert.deepEqual(buildConfig(def, {}).abbreviations, def.abbreviations);
+});
+
+test('exportDefaultConfig giữ nguyên phần còn lại của default.json', () => {
+  const out = JSON.parse(exportDefaultConfig(def, { abbreviations: { X: 'y' }, aliases: { k: 'v' } }));
+  assert.deepEqual(out.rooms, def.rooms);
+  assert.deepEqual(out.rates, def.rates);
+  assert.deepEqual(out.abbreviations, { X: 'y' });
+  assert.deepEqual(out.aliases, { k: 'v' });
 });

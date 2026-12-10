@@ -114,7 +114,6 @@ tr.unknown td { background: var(--amber-soft); }
 tr.review td { background: var(--amber-soft); }
 tr.missing td, tr.unmatched td { background: var(--red-soft); }
 tr.total td { font-weight: 700; background: #eef2f7; }
-#rooms-table input { width: 100%; }
 
 .pill { background: var(--blue-soft); color: var(--blue); border-radius: 12px; padding: 4px 10px; font-weight: 600; }
 .pill:empty { display: none; }
@@ -127,6 +126,8 @@ tr.total td { font-weight: 700; background: #eef2f7; }
 .status.err { color: var(--red); }
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
+.note { background: var(--amber-soft); color: var(--amber); border-radius: 6px; padding: 6px 10px; }
+[hidden] { display: none !important; }
 .prose { max-width: 900px; line-height: 1.6; }
 .prose h3 { color: var(--blue); margin-bottom: 4px; }
 code { background: #eef2f7; padding: 1px 4px; border-radius: 4px; }

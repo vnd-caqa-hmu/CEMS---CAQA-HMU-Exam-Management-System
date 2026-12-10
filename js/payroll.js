@@ -100,6 +100,7 @@ export function readReportSheet(ws) {
       subject: c,
       khoi: cellText(ws.getCell(`D${r}`).value).trim(),
       doiTuong: cellText(ws.getCell(`E${r}`).value).replace(/\s+/g, ' ').trim(),
+      lan: cellText(cellRaw(ws.getCell(`F${r}`).value)).trim(),
       rooms: cellText(ws.getCell(`I${r}`).value).trim(),
       names: splitNames(cellText(ws.getCell(`H${r}`).value)),
     });
