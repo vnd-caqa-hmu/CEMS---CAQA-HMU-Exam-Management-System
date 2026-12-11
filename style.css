@@ -110,6 +110,8 @@ th { background: #eef2f7; position: sticky; top: 0; z-index: 1; }
 td.left { text-align: left; }
 td.num, th.num { text-align: right; }
 tr.over td { background: var(--red-soft); }
+tr.dup-first td { border-top: 2px solid var(--red); }
+.err-text { color: var(--red); }
 tr.unknown td { background: var(--amber-soft); }
 tr.review td { background: var(--amber-soft); }
 tr.missing td, tr.unmatched td { background: var(--red-soft); }

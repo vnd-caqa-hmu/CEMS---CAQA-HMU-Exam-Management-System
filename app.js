@@ -242,6 +242,7 @@ function recompute() {
   ].join('');
 
   renderMatchTable(results, groups);
+  renderDupTable(dups, files);
 
   $('#capacity-table').innerHTML = table([
     { label: 'Ca thi', key: 'time' },
@@ -262,6 +263,25 @@ function recompute() {
     { label: 'Số MSV', key: 'count', num: true },
     { label: 'Số ghi chú', key: 'notes', num: true },
   ], lastDetail);
+}
+
+/** Bảng MSV trùng trong cùng ca: mỗi lần xuất hiện một dòng, gộp theo (ca, MSV). */
+function renderDupTable(dups, files) {
+  const box = $('#dup-table');
+  if (!files.length) { box.innerHTML = '<p class="muted">Chưa có file PDF để kiểm tra.</p>'; return; }
+  if (!dups.length) { box.innerHTML = '<p class="ok-msg">✓ Không có mã SV nào trùng.</p>'; return; }
+  const rows = dups.flatMap((d, i) => d.entries.map((e, j) => ({ ...e, stt: j === 0 ? i + 1 : '', time: j === 0 ? d.time : '', msv: j === 0 ? d.msv : '', times: j === 0 ? d.entries.length : '', first: j === 0 })));
+  box.innerHTML = `<p class="small"><b class="err-text">⛔ Có ${dups.length} mã SV bị trùng trong cùng ca.</b></p>` + table([
+    { label: 'STT', key: 'stt' },
+    { label: 'Ca thi', key: 'time' },
+    { label: 'Mã SV', key: 'msv' },
+    { label: 'Số lần', key: 'times', num: true },
+    { label: 'Họ và tên', key: 'name', left: true },
+    { label: 'Tên môn', key: 'subject', left: true },
+    { label: 'Đối tượng', key: 'doiTuong', left: true },
+    { label: 'Phòng', key: 'room' },
+    { label: 'File PDF', key: 'fileName', left: true },
+  ], rows, (r) => (r.first ? 'over dup-first' : 'over'));
 }
 
 function renderMatchTable(results, groups) {
